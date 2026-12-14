@@ -44,7 +44,7 @@ For what others actually did, see [How others did it](#how-others-did-it).
 `src/OracleLagArb.sol` uses a Uniswap V3 flash swap to compress steps 2 to 4 above into **one transaction**:
 
 ```
-open(pool, minEdgeBps, targetHf, maxWethIn)
+open(pool, minEdgeBps, sizingEdgeBps, targetHf, maxWethIn)
   Uniswap sends stablecoins to the contract ──► contract deposits them on Aave ──► borrows WETH at the oracle price ──► pays WETH back to Uniswap
 
 close(pool, maxPremiumBps, maxWethOut)
@@ -63,6 +63,8 @@ close(pool, maxPremiumBps, maxWethOut)
   C and D are the existing collateral and debt, V is the value of WETH borrowed this time (at the oracle price), lt and ltS are liquidation thresholds.
   The formula assumes every coin sells exactly at the price limit (the worst case). Real fills are better, so the health factor after opening ends up above `targetHf`
   (set to 1.3 in the tests, it came out at 1.37). The bot adds more in the next block until HF is back near the target.
+  `edge` in the formula is the larger of `minEdgeBps` and `sizingEdgeBps`. A `sizingEdgeBps` above `minEdgeBps` assumes a better average fill, so the first transaction
+  can sell more; if the real fill falls short, the transaction reverts with `HealthFactorTooLow` and nothing changes.
 - **Buying back**: `close` buys only while the Uniswap price is ≤ oracle × (1 + maxPremiumBps) and stops above that. For a large position
   the buyback itself pushes the price up, so it may take several transactions.
 - **The position belongs to the contract** (the Aave user is the contract address), and only the deployer (owner) can operate it.
@@ -133,6 +135,8 @@ deploy/set-alerts.sh                  stores the alert webhook and sends a test 
 skills/aave-oracle-lag-arb/SKILL.md   agent skill: install, configure, scheduled check, exit
 AGENTS.md                             notes for coding agents changing the code
 integrations/grok-bot.md              running it on Grok Bot
+SECURITY.md                           how to report a vulnerability, and what is in scope
+CONTRIBUTING.md                       checks and conventions for changes
 ```
 
 ## Running from source
@@ -708,3 +712,5 @@ AGPL-3.0-only, see [LICENSE](LICENSE). You may use, change and share it; if you 
 for others over a network, you must offer its source under the same license.
 
 Not financial advice. Use at your own risk; the software is unaudited. Full [disclaimer](DISCLAIMER.md).
+
+Found a security problem? See [SECURITY.md](SECURITY.md). Want to send a change? See [CONTRIBUTING.md](CONTRIBUTING.md).

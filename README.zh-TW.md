@@ -42,7 +42,7 @@ Aave 的 ETH 價格來自 Chainlink 預言機，跟的是交易所的價格，�
 `src/OracleLagArb.sol` 用 Uniswap V3 的 flash swap，把上面第 2 到第 4 步的循環壓成**一筆交易**：
 
 ```
-open(pool, minEdgeBps, targetHf, maxWethIn)
+open(pool, minEdgeBps, sizingEdgeBps, targetHf, maxWethIn)
   Uniswap 先把 U 給合約 ──► 合約把 U 存進 Aave ──► 用預言機價借 WETH ──► WETH 付回給 Uniswap
 
 close(pool, maxPremiumBps, maxWethOut)
@@ -61,6 +61,8 @@ close(pool, maxPremiumBps, maxWethOut)
   C、D 是現有的抵押和債務，V 是這次要借的 WETH 價值（以預言機價計），lt、ltS 是清算門檻。
   公式假設每顆都剛好賣在價格下限（最差情況），實際賣得比較好，所以開完倉的健康因子會比 `targetHf` 高
   （測試裡設 1.3，結果是 1.37）。機器人會在下個區塊再加碼，直到 HF 回到目標附近。
+  公式裡的 `edge` 取 `minEdgeBps` 和 `sizingEdgeBps` 較大的那個。`sizingEdgeBps` 設得比 `minEdgeBps` 高，等於假設平均賣價比較好，第一筆就能多賣；
+  實際賣價沒到的話，整筆交易以 `HealthFactorTooLow` revert，什麼都不會變。
 - **買回**：`close` 只在 Uniswap 價格 ≤ 預言機 × (1 + maxPremiumBps) 時買，超過就停。部位大的時候，
   買回本身會把價格推上去，所以可能要分好幾筆。
 - **部位記在合約名下**（Aave 的 user 是合約地址），只有部署者（owner）能操作。
@@ -131,6 +133,8 @@ deploy/set-alerts.sh                  設定警示 webhook，送一次測試
 skills/aave-oracle-lag-arb/SKILL.md   給 AI agent 用的 skill：安裝、設定、排程檢查、出場
 AGENTS.md                             給要改程式的 coding agent 看的說明
 integrations/grok-bot.md              在 Grok Bot 上跑
+SECURITY.md                           怎麼回報漏洞、哪些算在範圍內（英文）
+CONTRIBUTING.md                       送修改前要跑的檢查和慣例（英文）
 ```
 
 ## 使用
@@ -703,3 +707,5 @@ Uniswap USDC 0.05% 推到 +10.09% → 滿 15 秒後分兩筆開倉（73.02 + 5.6
 AGPL-3.0-only，見 [LICENSE](LICENSE)。可以使用、修改、分享；散布修改後的版本，或透過網路提供給別人使用時，要用同一個授權公開原始碼。
 
 這不是投資建議，使用風險自負；軟體沒有經過審計。完整內容見[免責聲明](DISCLAIMER.md#免責聲明)。
+
+發現安全問題請看 [SECURITY.md](SECURITY.md)；想送修改請看 [CONTRIBUTING.md](CONTRIBUTING.md)（兩份都是英文）。
