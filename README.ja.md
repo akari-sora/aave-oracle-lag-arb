@@ -124,6 +124,7 @@ bot/core.ts                           chain config, market reads, sending, bot l
 bot/keys.ts                           private key, mnemonic, keystore, 1Password, macOS Keychain
 bot/OracleLagArb.json                 ABI + bytecode for deployment (exported from forge build, with the source sha256)
 bot/export-artifact.ts                re-exports that file after a contract change
+bot/test/                             offline unit tests for the bot (npm test)
 deploy/install.sh                     Linux: bundles bot/ into bot/dist/aave-oracle-lag-arb.mjs and installs it with the supervisor
 deploy/trader.sh                      supervisor: run in the background, restart on exit, status, health check, exit
 deploy/set-wallet.sh                  stores the wallet (mode 600 file) and checks it can be read
@@ -133,6 +134,7 @@ AGENTS.md                             notes for coding agents changing the code
 integrations/grok-bot.md              running it on Grok Bot
 SECURITY.md                           how to report a vulnerability, and what is in scope
 CONTRIBUTING.md                       checks and conventions for changes
+.github/workflows/ci.yml              CI for the GitHub mirror: scripts, bot, contract build
 ```
 
 ## ソースコードからの実行
@@ -552,6 +554,7 @@ $APP/set-alerts.sh --off                                                 # remov
 ## テスト
 
 ```bash
+git submodule update --init   # 初回のみ：forge-std と OpenZeppelin Contracts を固定バージョンで取得
 forge test -vv
 ```
 
@@ -570,7 +573,7 @@ forge test -vv
 | Base (USDC 0.05%) | +13,681 USDC |
 | Optimism (USDC 0.3%、流動性が浅めのプール) | +12,925 USDC |
 
-ボット（TypeScript）の型チェックは `cd bot && npm run typecheck`（`tsc --strict`）で実行できます。
+ボット（TypeScript）の型チェックは `cd bot && npm run typecheck`（`tsc --strict`）で実行できます。オフラインのユニットテストは `cd bot && npm test` で実行します（Node 組み込みのテストランナー。ネットワークにもウォレットにも触れません）。秘密鍵とニーモニックの解析、keystore の復号、アラートの判定、緊急デレバレッジの買い戻し量、そして `bot/OracleLagArb.json` が `src/` およびボット側の手書き ABI と一致しているかを確認します。
 
 | テスト名 | 検証内容 |
 |---|---|

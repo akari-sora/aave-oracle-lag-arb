@@ -128,6 +128,7 @@ bot/core.ts                           chain config, market reads, sending, bot l
 bot/keys.ts                           private key, mnemonic, keystore, 1Password, macOS Keychain
 bot/OracleLagArb.json                 ABI + bytecode for deployment (exported from forge build, with the source sha256)
 bot/export-artifact.ts                re-exports that file after a contract change
+bot/test/                             offline unit tests for the bot (npm test)
 deploy/install.sh                     Linux: bundles bot/ into bot/dist/aave-oracle-lag-arb.mjs and installs it with the supervisor
 deploy/trader.sh                      supervisor: run in the background, restart on exit, status, health check, exit
 deploy/set-wallet.sh                  stores the wallet (mode 600 file) and checks it can be read
@@ -137,6 +138,7 @@ AGENTS.md                             notes for coding agents changing the code
 integrations/grok-bot.md              running it on Grok Bot
 SECURITY.md                           how to report a vulnerability, and what is in scope
 CONTRIBUTING.md                       checks and conventions for changes
+.github/workflows/ci.yml              CI for the GitHub mirror: scripts, bot, contract build
 ```
 
 ## Running from source
@@ -567,6 +569,7 @@ Under the supervisor, add the variables to `ARB_CONFIG_DIR/env` (`set-wallet.sh`
 ## Tests
 
 ```bash
+git submodule update --init   # once: fetches forge-std and OpenZeppelin Contracts at the pinned versions
 forge test -vv
 ```
 
@@ -586,7 +589,7 @@ Results on 2026-10-30: all 61 tests pass (19 on mainnet, 14 on each L2). Profit 
 | Base (USDC 0.05%) | +13,681 USDC |
 | Optimism (USDC 0.3%, a shallower pool) | +12,925 USDC |
 
-Type-check the bot (TypeScript) with `cd bot && npm run typecheck` (`tsc --strict`).
+Type-check the bot (TypeScript) with `cd bot && npm run typecheck` (`tsc --strict`). Its offline unit tests run with `cd bot && npm test` (Node's built-in test runner; no network, no wallet): key and mnemonic parsing, keystore decryption, alert findings, emergency deleverage sizing, and that `bot/OracleLagArb.json` still matches `src/` and the bot's hand-written ABI.
 
 | Test | What it checks |
 |---|---|

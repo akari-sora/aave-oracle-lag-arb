@@ -126,6 +126,7 @@ bot/core.ts                           鏈設定、讀市場、送交易、機器
 bot/keys.ts                           私鑰、助記詞、keystore、1Password、macOS 鑰匙圈
 bot/OracleLagArb.json                 部署用的 ABI + bytecode（從 forge build 匯出，附原始碼 sha256）
 bot/export-artifact.ts                改過合約後重新匯出上面那個檔
+bot/test/                             機器人的離線單元測試（npm test）
 deploy/install.sh                     Linux：把 bot/ 打包成 bot/dist/aave-oracle-lag-arb.mjs，連同監管程式裝好
 deploy/trader.sh                      監管程式：背景執行、掛掉重啟、狀態、檢查、出場
 deploy/set-wallet.sh                  設定錢包（存成權限 600 的檔案），確認讀得到
@@ -135,6 +136,7 @@ AGENTS.md                             給要改程式的 coding agent 看的說�
 integrations/grok-bot.md              在 Grok Bot 上跑
 SECURITY.md                           怎麼回報漏洞、哪些算在範圍內（英文）
 CONTRIBUTING.md                       送修改前要跑的檢查和慣例（英文）
+.github/workflows/ci.yml              GitHub 鏡像的 CI：腳本、機器人、合約建置
 ```
 
 ## 使用
@@ -567,6 +569,7 @@ $APP/set-alerts.sh --off                                                 # 拿�
 ## 測試
 
 ```bash
+git submodule update --init   # 第一次要先跑：把 forge-std 和 OpenZeppelin Contracts 抓到釘住的版本
 forge test -vv
 ```
 
@@ -586,7 +589,7 @@ forge test -vv
 | Base（USDC 0.05%） | +13,681 USDC |
 | Optimism（USDC 0.3%，池子比較淺） | +12,925 USDC |
 
-機器人（TypeScript）用 `cd bot && npm run typecheck`（`tsc --strict`）檢查型別。
+機器人（TypeScript）用 `cd bot && npm run typecheck`（`tsc --strict`）檢查型別。離線單元測試用 `cd bot && npm test` 跑（Node 內建的測試執行器，不連網、不碰錢包）：私鑰和助記詞解析、keystore 解密、警示判斷、緊急降槓桿的買回量，以及 `bot/OracleLagArb.json` 跟 `src/`、跟機器人手寫的 ABI 有沒有對上。
 
 | 測試 | 內容 |
 |---|---|

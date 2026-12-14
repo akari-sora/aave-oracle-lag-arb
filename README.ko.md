@@ -128,6 +128,7 @@ bot/core.ts                           chain config, market reads, sending, bot l
 bot/keys.ts                           private key, mnemonic, keystore, 1Password, macOS Keychain
 bot/OracleLagArb.json                 ABI + bytecode for deployment (exported from forge build, with the source sha256)
 bot/export-artifact.ts                re-exports that file after a contract change
+bot/test/                             offline unit tests for the bot (npm test)
 deploy/install.sh                     Linux: bundles bot/ into bot/dist/aave-oracle-lag-arb.mjs and installs it with the supervisor
 deploy/trader.sh                      supervisor: run in the background, restart on exit, status, health check, exit
 deploy/set-wallet.sh                  stores the wallet (mode 600 file) and checks it can be read
@@ -137,6 +138,7 @@ AGENTS.md                             notes for coding agents changing the code
 integrations/grok-bot.md              running it on Grok Bot
 SECURITY.md                           how to report a vulnerability, and what is in scope
 CONTRIBUTING.md                       checks and conventions for changes
+.github/workflows/ci.yml              CI for the GitHub mirror: scripts, bot, contract build
 ```
 
 ## 소스 코드에서 직접 실행
@@ -567,6 +569,7 @@ $APP/set-alerts.sh --off                                                 # remov
 ## 테스트
 
 ```bash
+git submodule update --init   # 최초 1회: forge-std와 OpenZeppelin Contracts를 고정된 버전으로 가져옵니다
 forge test -vv
 ```
 
@@ -586,7 +589,7 @@ forge test -vv
 | Base (USDC 0.05%) | +13,681 USDC |
 | Optimism (USDC 0.3%, 유동성이 상대적으로 얕은 풀) | +12,925 USDC |
 
-봇(TypeScript) 타입 체크는 `cd bot && npm run typecheck` (`tsc --strict`)로 실행합니다.
+봇(TypeScript) 타입 체크는 `cd bot && npm run typecheck` (`tsc --strict`)로 실행합니다. 오프라인 단위 테스트는 `cd bot && npm test`로 실행합니다(Node 내장 테스트 러너, 네트워크와 지갑을 사용하지 않음). 개인 키와 니모닉 파싱, keystore 복호화, 알림 판정, 긴급 디레버리지 환매 수량, 그리고 `bot/OracleLagArb.json`이 `src/` 및 봇의 수기 ABI와 일치하는지를 확인합니다.
 
 | 테스트 | 검증 내용 |
 |---|---|
