@@ -35,7 +35,9 @@ running() {
 
 # returns 1: no wallet configured; 2: KEY_ENV names a variable this environment doesn't have
 load_env() {
+  # shellcheck source=/dev/null
   if [ -f "${ENV_FILE}" ]; then set -a; . "${ENV_FILE}"; set +a; fi
+  # shellcheck source=/dev/null
   if [ -f "${ALERTS_FILE}" ]; then set -a; . "${ALERTS_FILE}"; set +a; fi
   [ -n "${KEY:-}${PRIVATE_KEY:-}${MNEMONIC:-}${KEY_ENV:-}${KEY_FILE:-}" ] || return 1
   if [ -n "${KEY_ENV:-}" ] && [ -z "${!KEY_ENV:-}" ]; then return 2; fi

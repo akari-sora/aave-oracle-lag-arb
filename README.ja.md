@@ -44,7 +44,7 @@ Aave は取引所価格に追随する Chainlink オラクルで ETH を評価�
 `src/OracleLagArb.sol` は Uniswap V3 のフラッシュスワップを利用し、上記のステップ 2 から 4 を **1 回のトランザクション**に圧縮します。
 
 ```
-open(pool, minEdgeBps, targetHf, maxWethIn)
+open(pool, minEdgeBps, sizingEdgeBps, targetHf, maxWethIn)
   Uniswap sends stablecoins to the contract ──► contract deposits them on Aave ──► borrows WETH at the oracle price ──► pays WETH back to Uniswap
 
 close(pool, maxPremiumBps, maxWethOut)
@@ -63,6 +63,8 @@ close(pool, maxPremiumBps, maxWethOut)
   C と D は既存の担保額と借入額、V は今回借入する WETH の評価額（オラクル価格基準）、lt と ltS は清算閾値（Liquidation Threshold）です。
   この計算式はすべての WETH が下限価格ちょうどで売却される最悪ケースを前提としています。実際の約定価格はそれより良くなるため、オープン後のヘルスファクターは `targetHf` を上回ります
   （テストでは 1.3 に設定し、実際は 1.37 になりました）。ボットは次のブロックで HF が目標値付近になるまでポジションを追加します。
+  式の `edge` は `minEdgeBps` と `sizingEdgeBps` の大きい方です。`sizingEdgeBps` を `minEdgeBps` より高くすると、平均約定価格がより良いと仮定することになり、最初のトランザクションでより多く売却できます。
+  実際の約定がそれに届かない場合、トランザクション全体が `HealthFactorTooLow` で revert し、何も変わりません。
 - **買い戻し**: `close` は Uniswap 価格が「オラクル価格 × (1 + maxPremiumBps)」以下の間だけ買い戻しを行い、それを超えると停止します。ポジションが大きい場合、買い戻し自体が価格を押し上げるため、複数回のトランザクションに分かれることがあります。
 - **ポジションの所有権はコントラクトにあります**（Aave 上のユーザーはコントラクトアドレスになります）。操作できるのはデプロイヤー（オーナー）のみです。
   Uniswap のコールバックは現在スワップ中のプールからの呼び出しのみを受け付け、プールアドレスは Uniswap ファクトリーで検証されます。
@@ -122,6 +124,7 @@ bot/core.ts                           chain config, market reads, sending, bot l
 bot/keys.ts                           private key, mnemonic, keystore, 1Password, macOS Keychain
 bot/OracleLagArb.json                 ABI + bytecode for deployment (exported from forge build, with the source sha256)
 bot/export-artifact.ts                re-exports that file after a contract change
+bot/test/                             offline unit tests for the bot (npm test)
 deploy/install.sh                     Linux: bundles bot/ into bot/dist/aave-oracle-lag-arb.mjs and installs it with the supervisor
 deploy/trader.sh                      supervisor: run in the background, restart on exit, status, health check, exit
 deploy/set-wallet.sh                  stores the wallet (mode 600 file) and checks it can be read
@@ -129,6 +132,9 @@ deploy/set-alerts.sh                  stores the alert webhook and sends a test 
 skills/aave-oracle-lag-arb/SKILL.md   agent skill: install, configure, scheduled check, exit
 AGENTS.md                             notes for coding agents changing the code
 integrations/grok-bot.md              running it on Grok Bot
+SECURITY.md                           how to report a vulnerability, and what is in scope
+CONTRIBUTING.md                       checks and conventions for changes
+.github/workflows/ci.yml              CI for the GitHub mirror: scripts, bot, contract build
 ```
 
 ## ソースコードからの実行
@@ -548,6 +554,7 @@ $APP/set-alerts.sh --off                                                 # remov
 ## テスト
 
 ```bash
+git submodule update --init   # 初回のみ：forge-std と OpenZeppelin Contracts を固定バージョンで取得
 forge test -vv
 ```
 
@@ -566,7 +573,7 @@ forge test -vv
 | Base (USDC 0.05%) | +13,681 USDC |
 | Optimism (USDC 0.3%、流動性が浅めのプール) | +12,925 USDC |
 
-ボット（TypeScript）の型チェックは `cd bot && npm run typecheck`（`tsc --strict`）で実行できます。
+ボット（TypeScript）の型チェックは `cd bot && npm run typecheck`（`tsc --strict`）で実行できます。オフラインのユニットテストは `cd bot && npm test` で実行します（Node 組み込みのテストランナー。ネットワークにもウォレットにも触れません）。秘密鍵とニーモニックの解析、keystore の復号、アラートの判定、緊急デレバレッジの買い戻し量、そして `bot/OracleLagArb.json` が `src/` およびボット側の手書き ABI と一致しているかを確認します。
 
 | テスト名 | 検証内容 |
 |---|---|
@@ -682,3 +689,5 @@ Uniswap USDC 0.05% を +10.09% に押し上げ → 15 s 後に 2 回に分けて
 AGPL-3.0-only です。[LICENSE](LICENSE) を参照してください。自由に使用・改変・共有できますが、改変版を配布する場合やネットワーク越しに他者へサービスとして提供する場合は、同じライセンスの下でソースコードを公開する必要があります。
 
 金融アドバイスではありません。自己責任で使用してください。また、本ソフトウェアは未監査です。詳細は[免責事項](DISCLAIMER.ja.md)を参照してください。
+
+セキュリティ上の問題を見つけた場合は [SECURITY.md](SECURITY.md) を、変更を送りたい場合は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください（どちらも英語です）。

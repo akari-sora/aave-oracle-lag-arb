@@ -42,7 +42,7 @@ Aave 的 ETH 价格来自 Chainlink 预言机，跟的是交易所的价格，�
 `src/OracleLagArb.sol` 用 Uniswap V3 的 flash swap，把上面第 2 到第 4 步的循环压成**一笔交易**：
 
 ```
-open(pool, minEdgeBps, targetHf, maxWethIn)
+open(pool, minEdgeBps, sizingEdgeBps, targetHf, maxWethIn)
   Uniswap 先把 U 給合約 ──► 合約把 U 存進 Aave ──► 用預言機價借 WETH ──► WETH 付回給 Uniswap
 
 close(pool, maxPremiumBps, maxWethOut)
@@ -61,6 +61,8 @@ close(pool, maxPremiumBps, maxWethOut)
   C、D 是现有的抵押和债务，V 是这次要借的 WETH 价值（按预言机价计），lt、ltS 是清算阈值。
   公式假设每颗都刚好卖在价格下限（最差情况），实际卖得更好，所以开完仓的健康因子会比 `targetHf` 高
   （测试里设 1.3，结果是 1.37）。机器人会在下个区块继续加仓，直到 HF 回到目标附近。
+  公式里的 `edge` 取 `minEdgeBps` 和 `sizingEdgeBps` 较大的那个。`sizingEdgeBps` 设得比 `minEdgeBps` 高，等于假设平均卖价更好，第一笔就能多卖；
+  实际卖价没到的话，整笔交易以 `HealthFactorTooLow` revert，什么都不会变。
 - **买回**：`close` 只在 Uniswap 价格 ≤ 预言机 × (1 + maxPremiumBps) 时买，超过就停。仓位大的时候，
   买回本身会把价格推高，所以可能要分好几笔。
 - **仓位记在合约名下**（Aave 的 user 是合约地址），只有部署者（owner）能操作。
@@ -124,6 +126,7 @@ bot/core.ts                           鏈設定、讀市場、送交易、機器
 bot/keys.ts                           私鑰、助記詞、keystore、1Password、macOS 鑰匙圈
 bot/OracleLagArb.json                 部署用的 ABI + bytecode（從 forge build 匯出，附原始碼 sha256）
 bot/export-artifact.ts                改過合約後重新匯出上面那個檔
+bot/test/                             机器人的离线单元测试（npm test）
 deploy/install.sh                     Linux：把 bot/ 打包成 bot/dist/aave-oracle-lag-arb.mjs，連同監管程式裝好
 deploy/trader.sh                      監管程式：背景執行、掛掉重啟、狀態、檢查、出場
 deploy/set-wallet.sh                  設定錢包（存成權限 600 的檔案），確認讀得到
@@ -131,6 +134,9 @@ deploy/set-alerts.sh                  設定警示 webhook，送一次測試
 skills/aave-oracle-lag-arb/SKILL.md   給 AI agent 用的 skill：安裝、設定、排程檢查、出場
 AGENTS.md                             給要改程式的 coding agent 看的說明
 integrations/grok-bot.md              在 Grok Bot 上跑
+SECURITY.md                           怎么报告漏洞、哪些算在范围内（英文）
+CONTRIBUTING.md                       提交修改前要跑的检查和约定（英文）
+.github/workflows/ci.yml              GitHub 镜像的 CI：脚本、机器人、合约构建
 ```
 
 ## 使用
@@ -563,6 +569,7 @@ $APP/set-alerts.sh --off                                                 # 拿�
 ## 测试
 
 ```bash
+git submodule update --init   # 第一次要先跑：把 forge-std 和 OpenZeppelin Contracts 拉到固定的版本
 forge test -vv
 ```
 
@@ -582,7 +589,7 @@ forge test -vv
 | Base（USDC 0.05%） | +13,681 USDC |
 | Optimism（USDC 0.3%，池子比较浅） | +12,925 USDC |
 
-机器人（TypeScript）用 `cd bot && npm run typecheck`（`tsc --strict`）检查类型。
+机器人（TypeScript）用 `cd bot && npm run typecheck`（`tsc --strict`）检查类型。离线单元测试用 `cd bot && npm test` 跑（Node 内置的测试运行器，不联网、不碰钱包）：私钥和助记词解析、keystore 解密、告警判断、紧急降杠杆的买回量，以及 `bot/OracleLagArb.json` 跟 `src/`、跟机器人手写的 ABI 是否一致。
 
 | 测试 | 内容 |
 |---|---|
@@ -703,3 +710,5 @@ Uniswap USDC 0.05% 推到 +10.09% → 满 15 秒后分两笔开仓（73.02 + 5.6
 AGPL-3.0-only，见 [LICENSE](LICENSE)。可以使用、修改、分享；分发修改后的版本，或通过网络提供给别人使用时，要用同一个协议公开源码。
 
 这不是投资建议，使用风险自负；软件未经审计。完整内容见[免责声明](DISCLAIMER.zh-CN.md)。
+
+发现安全问题请看 [SECURITY.md](SECURITY.md)；想提交修改请看 [CONTRIBUTING.md](CONTRIBUTING.md)（两份都是英文）。

@@ -9,7 +9,8 @@
     "status": "node start.ts status",
     "watch": "node start.ts watch",
     "bundle": "npx -y esbuild@0.25.10 start.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/aave-oracle-lag-arb.mjs",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "viem": "^2.57.13"
