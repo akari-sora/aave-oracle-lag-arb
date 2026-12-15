@@ -44,7 +44,7 @@ For what others actually did, see [How others did it](#how-others-did-it).
 `src/OracleLagArb.sol` uses a Uniswap V3 flash swap to compress steps 2 to 4 above into **one transaction**:
 
 ```
-open(pool, minEdgeBps, targetHf, maxWethIn)
+open(pool, minEdgeBps, sizingEdgeBps, targetHf, maxWethIn)
   Uniswap sends stablecoins to the contract ──► contract deposits them on Aave ──► borrows WETH at the oracle price ──► pays WETH back to Uniswap
 
 close(pool, maxPremiumBps, maxWethOut)
@@ -63,6 +63,8 @@ close(pool, maxPremiumBps, maxWethOut)
   C and D are the existing collateral and debt, V is the value of WETH borrowed this time (at the oracle price), lt and ltS are liquidation thresholds.
   The formula assumes every coin sells exactly at the price limit (the worst case). Real fills are better, so the health factor after opening ends up above `targetHf`
   (set to 1.3 in the tests, it came out at 1.37). The bot adds more in the next block until HF is back near the target.
+  `edge` in the formula is the larger of `minEdgeBps` and `sizingEdgeBps`. A `sizingEdgeBps` above `minEdgeBps` assumes a better average fill, so the first transaction
+  can sell more; if the real fill falls short, the transaction reverts with `HealthFactorTooLow` and nothing changes.
 - **Buying back**: `close` buys only while the Uniswap price is ≤ oracle × (1 + maxPremiumBps) and stops above that. For a large position
   the buyback itself pushes the price up, so it may take several transactions.
 - **The position belongs to the contract** (the Aave user is the contract address), and only the deployer (owner) can operate it.
@@ -126,6 +128,7 @@ bot/core.ts                           chain config, market reads, sending, bot l
 bot/keys.ts                           private key, mnemonic, keystore, 1Password, macOS Keychain
 bot/OracleLagArb.json                 ABI + bytecode for deployment (exported from forge build, with the source sha256)
 bot/export-artifact.ts                re-exports that file after a contract change
+bot/test/                             offline unit tests for the bot (npm test)
 deploy/install.sh                     Linux: bundles bot/ into bot/dist/aave-oracle-lag-arb.mjs and installs it with the supervisor
 deploy/trader.sh                      supervisor: run in the background, restart on exit, status, health check, exit
 deploy/set-wallet.sh                  stores the wallet (mode 600 file) and checks it can be read
@@ -133,6 +136,9 @@ deploy/set-alerts.sh                  stores the alert webhook and sends a test 
 skills/aave-oracle-lag-arb/SKILL.md   agent skill: install, configure, scheduled check, exit
 AGENTS.md                             notes for coding agents changing the code
 integrations/grok-bot.md              running it on Grok Bot
+SECURITY.md                           how to report a vulnerability, and what is in scope
+CONTRIBUTING.md                       checks and conventions for changes
+.github/workflows/ci.yml              CI for the GitHub mirror: scripts, bot, contract build
 ```
 
 ## Running from source
@@ -563,6 +569,7 @@ Under the supervisor, add the variables to `ARB_CONFIG_DIR/env` (`set-wallet.sh`
 ## Tests
 
 ```bash
+git submodule update --init   # once: fetches forge-std and OpenZeppelin Contracts at the pinned versions
 forge test -vv
 ```
 
@@ -582,7 +589,7 @@ Results on 2026-10-30: all 61 tests pass (19 on mainnet, 14 on each L2). Profit 
 | Base (USDC 0.05%) | +13,681 USDC |
 | Optimism (USDC 0.3%, a shallower pool) | +12,925 USDC |
 
-Type-check the bot (TypeScript) with `cd bot && npm run typecheck` (`tsc --strict`).
+Type-check the bot (TypeScript) with `cd bot && npm run typecheck` (`tsc --strict`). Its offline unit tests run with `cd bot && npm test` (Node's built-in test runner; no network, no wallet): key and mnemonic parsing, keystore decryption, alert findings, emergency deleverage sizing, and that `bot/OracleLagArb.json` still matches `src/` and the bot's hand-written ABI.
 
 | Test | What it checks |
 |---|---|
@@ -708,3 +715,5 @@ AGPL-3.0-only, see [LICENSE](LICENSE). You may use, change and share it; if you 
 for others over a network, you must offer its source under the same license.
 
 Not financial advice. Use at your own risk; the software is unaudited. Full [disclaimer](DISCLAIMER.md).
+
+Found a security problem? See [SECURITY.md](SECURITY.md). Want to send a change? See [CONTRIBUTING.md](CONTRIBUTING.md).

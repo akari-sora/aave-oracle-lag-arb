@@ -44,7 +44,7 @@ Aave는 거래소 가격을 추종하는 Chainlink 오라클로 ETH 가격을 �
 `src/OracleLagArb.sol`은 Uniswap V3 플래시 스왑을 활용해 위 2~4단계를 **단일 트랜잭션**으로 압축합니다:
 
 ```
-open(pool, minEdgeBps, targetHf, maxWethIn)
+open(pool, minEdgeBps, sizingEdgeBps, targetHf, maxWethIn)
   Uniswap sends stablecoins to the contract ──► contract deposits them on Aave ──► borrows WETH at the oracle price ──► pays WETH back to Uniswap
 
 close(pool, maxPremiumBps, maxWethOut)
@@ -63,6 +63,8 @@ close(pool, maxPremiumBps, maxWethOut)
   여기서 C와 D는 기존 담보와 부채, V는 이번에 새로 대출받는 WETH의 가치(오라클 가격 기준), lt와 ltS는 청산 임계값(liquidation threshold)입니다.
   이 수식은 모든 물량이 가격 제한선(최악의 가격)에 체결된다고 가정합니다. 실제 체결 가격은 이보다 유리하므로 진입 직후 헬스 팩터는 `targetHf`보다 높게 형성됩니다
   (테스트에서 1.3으로 설정했을 때 실제 결과는 1.37). 봇은 다음 블록에서 HF가 목표치에 근접할 때까지 포지션을 추가로 늘립니다.
+  수식의 `edge`는 `minEdgeBps`와 `sizingEdgeBps` 중 큰 값입니다. `sizingEdgeBps`를 `minEdgeBps`보다 높게 주면 평균 체결 가격이 더 좋다고 가정하므로 첫 트랜잭션에서 더 많이 매도할 수 있습니다.
+  실제 체결이 그에 못 미치면 트랜잭션 전체가 `HealthFactorTooLow`로 revert되고 아무것도 바뀌지 않습니다.
 - **재매수(상환)**: `close`는 Uniswap 가격이 "오라클 × (1 + maxPremiumBps)" 이하일 때만 매수하며, 그 이상으로 올라가면 멈춥니다. 포지션 규모가 크면
   재매수 자체가 가격을 끌어올리므로 여러 트랜잭션에 걸쳐 분할 청산될 수 있습니다.
 - **포지션 소유권은 컨트랙트에 귀속되며**(Aave 상의 유저는 컨트랙트 주소), 배포자(owner)만 조작할 수 있습니다.
@@ -126,6 +128,7 @@ bot/core.ts                           chain config, market reads, sending, bot l
 bot/keys.ts                           private key, mnemonic, keystore, 1Password, macOS Keychain
 bot/OracleLagArb.json                 ABI + bytecode for deployment (exported from forge build, with the source sha256)
 bot/export-artifact.ts                re-exports that file after a contract change
+bot/test/                             offline unit tests for the bot (npm test)
 deploy/install.sh                     Linux: bundles bot/ into bot/dist/aave-oracle-lag-arb.mjs and installs it with the supervisor
 deploy/trader.sh                      supervisor: run in the background, restart on exit, status, health check, exit
 deploy/set-wallet.sh                  stores the wallet (mode 600 file) and checks it can be read
@@ -133,6 +136,9 @@ deploy/set-alerts.sh                  stores the alert webhook and sends a test 
 skills/aave-oracle-lag-arb/SKILL.md   agent skill: install, configure, scheduled check, exit
 AGENTS.md                             notes for coding agents changing the code
 integrations/grok-bot.md              running it on Grok Bot
+SECURITY.md                           how to report a vulnerability, and what is in scope
+CONTRIBUTING.md                       checks and conventions for changes
+.github/workflows/ci.yml              CI for the GitHub mirror: scripts, bot, contract build
 ```
 
 ## 소스 코드에서 직접 실행
@@ -563,6 +569,7 @@ $APP/set-alerts.sh --off                                                 # remov
 ## 테스트
 
 ```bash
+git submodule update --init   # 최초 1회: forge-std와 OpenZeppelin Contracts를 고정된 버전으로 가져옵니다
 forge test -vv
 ```
 
@@ -582,7 +589,7 @@ forge test -vv
 | Base (USDC 0.05%) | +13,681 USDC |
 | Optimism (USDC 0.3%, 유동성이 상대적으로 얕은 풀) | +12,925 USDC |
 
-봇(TypeScript) 타입 체크는 `cd bot && npm run typecheck` (`tsc --strict`)로 실행합니다.
+봇(TypeScript) 타입 체크는 `cd bot && npm run typecheck` (`tsc --strict`)로 실행합니다. 오프라인 단위 테스트는 `cd bot && npm test`로 실행합니다(Node 내장 테스트 러너, 네트워크와 지갑을 사용하지 않음). 개인 키와 니모닉 파싱, keystore 복호화, 알림 판정, 긴급 디레버리지 환매 수량, 그리고 `bot/OracleLagArb.json`이 `src/` 및 봇의 수기 ABI와 일치하는지를 확인합니다.
 
 | 테스트 | 검증 내용 |
 |---|---|
@@ -703,3 +710,5 @@ Uniswap USDC 0.05% 풀 가격을 +10.09%로 인위적 상승 → 15 s 대기 후
 AGPL-3.0-only, [LICENSE](LICENSE) 참조. 자유롭게 사용, 수정 및 공유할 수 있으나, 수정된 버전을 배포하거나 네트워크를 통해 타인에게 서비스 형태로 실행해 줄 경우 동일한 라이선스로 소스 코드를 공개해야 합니다.
 
 금융 자문이 아닙니다. 모든 사용에 따른 위험은 본인이 부담하며, 이 소프트웨어는 보안 감사를 받지 않았습니다. 전문은 [면책 조항](DISCLAIMER.ko.md)을 참조하시기 바랍니다.
+
+보안 문제를 발견했다면 [SECURITY.md](SECURITY.md)를, 변경 사항을 보내려면 [CONTRIBUTING.md](CONTRIBUTING.md)를 참조하세요(둘 다 영문입니다).

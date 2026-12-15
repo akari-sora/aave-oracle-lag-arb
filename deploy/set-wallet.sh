@@ -21,7 +21,7 @@ valid_name() { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "not a variable nam
 source_kind="" from="" ref="" token_env="" index="" path=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --from-env) source_kind=from-env; from="${2:?}"; valid_name "${from}"; shift 2 ;;
+    --from-env) source_kind="from-env"; from="${2:?}"; valid_name "${from}"; shift 2 ;;
     --env-name) source_kind=env-name; from="${2:?}"; valid_name "${from}"; shift 2 ;;
     --op) source_kind=op; ref="${2:?}"; [[ "${ref}" == op://* ]] || die "expected op://vault/item/field"; shift 2 ;;
     --token-from-env) token_env="${2:?}"; valid_name "${token_env}"; shift 2 ;;

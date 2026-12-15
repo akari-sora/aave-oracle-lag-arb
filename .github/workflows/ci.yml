@@ -1,0 +1,86 @@
+# Checks that need no key, no funded account and no private RPC.
+# Runs on merge/pull requests, on main and by hand. The fork tests are opt-in (manual run with the box ticked),
+# because they read real chain state from public RPCs and take a few minutes.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      fork_tests:
+        description: Also run the fork tests (reads chain state from RPCs)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    name: deploy scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax
+        run: for f in deploy/*.sh; do bash -n "$f"; done
+      - name: shellcheck
+        run: shellcheck -S warning deploy/*.sh
+
+  bot:
+    name: bot (typecheck, unit tests, bundle)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # 22.18+ runs .ts files directly
+          cache: npm
+          cache-dependency-path: bot/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run bundle
+
+  contracts:
+    name: contracts (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge --version
+      - run: forge build --sizes
+
+  fork-tests:
+    name: fork tests (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.fork_tests
+    runs-on: ubuntu-latest
+    env:
+      # Optional repository secrets. Without them the tests use the public RPCs named in test/.
+      SECRET_ETH_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+      SECRET_ARB_RPC_URL: ${{ secrets.ARB_RPC_URL }}
+      SECRET_BASE_RPC_URL: ${{ secrets.BASE_RPC_URL }}
+      SECRET_OP_RPC_URL: ${{ secrets.OP_RPC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: forge test
+        run: |
+          # An empty secret must stay unset, or the tests would try to fork from "".
+          if [ -n "$SECRET_ETH_RPC_URL" ]; then export ETH_RPC_URL="$SECRET_ETH_RPC_URL"; fi
+          if [ -n "$SECRET_ARB_RPC_URL" ]; then export ARB_RPC_URL="$SECRET_ARB_RPC_URL"; fi
+          if [ -n "$SECRET_BASE_RPC_URL" ]; then export BASE_RPC_URL="$SECRET_BASE_RPC_URL"; fi
+          if [ -n "$SECRET_OP_RPC_URL" ]; then export OP_RPC_URL="$SECRET_OP_RPC_URL"; fi
+          forge test -vv
